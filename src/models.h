@@ -125,6 +125,9 @@ public:
         double free = 0;
         bool vram = false;
         QHash<QString, double> held;
+        // The system RAM reading when the library's meter shows VRAM.
+        double ramTotal = 0;
+        double ramFree = 0;
     };
     static Memory parseMeminfo(const QByteArray &meminfo);
     // Output of `nvidia-smi --query-gpu=memory.total,memory.free --format=csv,noheader,nounits`.
