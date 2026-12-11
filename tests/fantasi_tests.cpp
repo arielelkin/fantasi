@@ -625,6 +625,46 @@ private slots:
         QCOMPARE(big["shortBy"], QVariant(1.0));
     }
 
+    void makingRoomForACudaModelAccountsForBothMemoryPools() {
+        const auto status = json(q("{'models': {"
+            "'cuda': {'kind': 'image', 'unit': 'inactive', 'memory_kind': 'vram', 'ram_gib': 4, 'fits': false, 'fit_reason': 'Not enough memory'},"
+            "'shared': {'unit': 'active', 'memory_kind': 'ram'},"
+            "'other': {'unit': 'active'}}}"));
+        auto recipes = jsonArray(q("[{'id': 'cuda', 'memory_gib': 6},"
+            "{'id': 'shared', 'memory_gib': 8}, {'id': 'other', 'memory_gib': 3}]"));
+        Models::Memory memory{12, 8, true, {}, 16, 2};
+        const auto check = [&](const QStringList &expected, double poolShortBy, double ramShortBy) {
+            QStringList order;
+            const auto row = Models::libraryFrom(status, recipes, memory, {}, &order)["cuda"].toMap();
+            QVERIFY(!row["fits"].toBool());
+            QStringList ids;
+            for (const auto &holder : row["room"].toList())
+                ids << holder.toMap()["id"].toString();
+            QCOMPARE(ids, expected);
+            QCOMPARE(row["shortBy"].toDouble(), poolShortBy + ramShortBy);
+            QCOMPARE(row["poolShortBy"].toDouble(), poolShortBy);
+            QCOMPARE(row["ramShortBy"].toDouble(), ramShortBy);
+        };
+
+        check({"shared"}, 0, 0);
+        memory.free = 3;
+        check({"other", "shared"}, 0, 0);
+        memory.held.insert("shared", 1);
+        check({"other", "shared"}, 0, 1);
+        memory.ramFree = 4;
+        check({"other"}, 0, 0);
+        memory.held.insert("other", 0);
+        check({}, 3, 0);
+
+        // A combined 4 GiB footprint bounds VRAM even when RAM sets the peak.
+        recipes[0] = QJsonObject{{"id", "cuda"}, {"memory_gib", 4}};
+        memory.ramFree = 3;
+        memory.free = 4;
+        check({"shared"}, 0, 0);
+        memory.free = 2;
+        check({}, 0, 0);
+    }
+
     void startingAModelStopsWhatsInItsWayFirst() {
         QTemporaryDir dir;
         const QString state = dir.path() + "/state";

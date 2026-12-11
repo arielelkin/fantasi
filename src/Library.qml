@@ -149,9 +149,12 @@ Popup {
             return ""
         const parts = []
         if (row.room.length > 0)
-            parts.push(holding(row.room))
-        if (row.shortBy > 0)
-            parts.push(qsTr("Close other apps to free %1 GB more").arg(gb(row.shortBy)))
+            parts.push(row.ramShort ? qsTr("Memory held by %1").arg(names(row.room)) : holding(row.room))
+        if (row.poolShortBy > 0)
+            parts.push(row.ramShort ? qsTr("Free %1 GiB more GPU memory").arg(gib(row.poolShortBy))
+                                    : qsTr("Close other apps to free %1 GB more").arg(gb(row.poolShortBy)))
+        if (row.ramShortBy > 0)
+            parts.push(qsTr("Free %1 GiB more system RAM").arg(gib(row.ramShortBy)))
         return parts.join(". ")
     }
 
