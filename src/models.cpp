@@ -440,10 +440,12 @@ QVariantMap Models::libraryFrom(const QJsonObject &status, const QJsonArray &lis
         const double total = meterMatches ? memory.total : vram ? 0 : memory.ramTotal;
         const double free = meterMatches ? memory.free : vram ? 0 : memory.ramFree;
         const double ramNeeds = vram ? model.value("ram_gib").toDouble(memoryRecipe.value("ram_gib").toDouble()) : 0;
-        const double footprint = needsOf(model, memoryRecipe, vram);
-        // The catalog reports the larger of RAM and VRAM. If that is the
-        // RAM requirement, the exact VRAM requirement isn't in the list.
-        const double needs = ramNeeds > 0 && footprint <= ramNeeds ? 0 : footprint;
+        const double catalogPeak = memoryRecipe.value("memory_gib").toDouble();
+        // Older catalogs can report the RAM peak here. Use the installed
+        // model's GPU figure if the catalog cannot tell the two apart.
+        const double needs = catalogPeak > 0 && catalogPeak <= ramNeeds
+            ? model.value("observed").toObject().value("gpu_used_gib").toDouble()
+            : needsOf(model, memoryRecipe, vram);
         const QString runtime = model.value("runtime").toString(recipe.value("runtime").toString());
         // These media runtimes use a GPU even on a machine with unified memory.
         const bool shared = !vram && (runtime == "sdcpp" || runtime.startsWith("sdcpp-")
@@ -462,7 +464,6 @@ QVariantMap Models::libraryFrom(const QJsonObject &status, const QJsonArray &lis
                 room = roomFor(needs, free, poolHolders, id, &shortBy);
             // Even when the exact VRAM need is unknown, the catalog's larger
             // of RAM and VRAM is an upper bound on what the GPU must hold.
-            const double catalogPeak = memoryRecipe.value("memory_gib").toDouble();
             const bool gpuFitsPeak = catalogPeak > 0 && catalogPeak <= free
                 && model.value("fit_reason").toString() == "Not enough memory";
             if (ramShort && ((needs > 0 && total > 0) || gpuFitsPeak || model.value("fits").toBool(true)))
@@ -763,8 +764,8 @@ void Models::readMeminfo() {
             m_memory.total = m_vramSample.total;
             m_memory.free = m_vramSample.free;
         } else {
-            m_memory.total = std::round(vramTotal * 10) / 10;
-            m_memory.free = std::round(std::max(0.0, m_status.value("vram_free_gib").toDouble()) * 10) / 10;
+            m_memory.total = vramTotal;
+            m_memory.free = std::max(0.0, m_status.value("vram_free_gib").toDouble());
         }
         return;
     }

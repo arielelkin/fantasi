@@ -648,6 +648,7 @@ private slots:
         const auto check = [&](const QStringList &expected, double poolShortBy, double ramShortBy) {
             QStringList order;
             const auto row = Models::libraryFrom(status, recipes, memory, {}, &order)["cuda"].toMap();
+            QVERIFY(!row.isEmpty());
             QVERIFY(!row["fits"].toBool());
             QStringList ids;
             for (const auto &holder : row["room"].toList())
@@ -675,6 +676,17 @@ private slots:
         check({"shared"}, 0, 0);
         memory.free = 2;
         check({}, 0, 0);
+    }
+
+    void observedVramBelowRamRequirementStillCounts() {
+        const auto status = json(q("{'models': {"
+            "'cuda': {'kind': 'image', 'unit': 'inactive', 'memory_kind': 'vram', 'ram_gib': 4,"
+            "'observed': {'gpu_used_gib': 3}, 'fits': true}}}"));
+        const Models::Memory memory{12, 2, true, {}, 16, 8};
+        QStringList order;
+        const auto row = Models::libraryFrom(status, {}, memory, {}, &order)["cuda"].toMap();
+        QCOMPARE(row["needs"].toDouble(), 3.0);
+        QVERIFY(!row["fits"].toBool());
     }
 
     void startingAModelStopsWhatsInItsWayFirst() {
