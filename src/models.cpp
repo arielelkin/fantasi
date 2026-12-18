@@ -339,6 +339,13 @@ QString memoryPool(const QJsonObject &model, const QJsonObject &recipe, bool vra
     return model.value("memory_kind").toString(recipe.value("memory_kind").toString(vram ? "vram" : "ram"));
 }
 
+QJsonObject recipeForPool(const QJsonObject &recipe, bool vram) {
+    const QString pool = recipe.value("memory_kind").toString();
+    if (!pool.isEmpty() && vram != (pool == "vram"))
+        return {};
+    return recipe;
+}
+
 } // namespace
 
 QVariantList Models::holdersFrom(const QJsonObject &status, const QJsonArray &list, const Memory &memory, bool vram) {
@@ -354,7 +361,7 @@ QVariantList Models::holdersFrom(const QJsonObject &status, const QJsonArray &li
         if (vram != (pool == "vram"))
             continue;
         // What it holds now, measured; else what it took to load.
-        const double gib = memory.held.contains(it.key()) ? memory.held.value(it.key()) : needsOf(row, recipe, vram);
+        const double gib = memory.held.contains(it.key()) ? memory.held.value(it.key()) : needsOf(row, recipeForPool(recipe, vram), vram);
         holders << QVariantMap{{"id", it.key()}, {"name", row.value("name").toString(it.key())},
                                {"kind", row.value("kind").toString("text")}, {"gib", gib}};
     }
@@ -428,11 +435,12 @@ QVariantMap Models::libraryFrom(const QJsonObject &status, const QJsonArray &lis
             state = "stopped";
         const QString pool = memoryPool(model, recipe, memory.vram);
         const bool vram = pool == "vram";
+        const QJsonObject memoryRecipe = recipeForPool(recipe, vram);
         const bool meterMatches = vram == memory.vram;
         const double total = meterMatches ? memory.total : vram ? 0 : memory.ramTotal;
         const double free = meterMatches ? memory.free : vram ? 0 : memory.ramFree;
-        const double ramNeeds = vram ? model.value("ram_gib").toDouble(recipe.value("ram_gib").toDouble()) : 0;
-        const double footprint = needsOf(model, recipe, vram);
+        const double ramNeeds = vram ? model.value("ram_gib").toDouble(memoryRecipe.value("ram_gib").toDouble()) : 0;
+        const double footprint = needsOf(model, memoryRecipe, vram);
         // The catalog reports the larger of RAM and VRAM. If that is the
         // RAM requirement, the exact VRAM requirement isn't in the list.
         const double needs = ramNeeds > 0 && footprint <= ramNeeds ? 0 : footprint;
@@ -454,7 +462,7 @@ QVariantMap Models::libraryFrom(const QJsonObject &status, const QJsonArray &lis
                 room = roomFor(needs, free, poolHolders, id, &shortBy);
             // Even when the exact VRAM need is unknown, the catalog's larger
             // of RAM and VRAM is an upper bound on what the GPU must hold.
-            const double catalogPeak = recipe.value("memory_gib").toDouble();
+            const double catalogPeak = memoryRecipe.value("memory_gib").toDouble();
             const bool gpuFitsPeak = catalogPeak > 0 && catalogPeak <= free
                 && model.value("fit_reason").toString() == "Not enough memory";
             if (ramShort && ((needs > 0 && total > 0) || gpuFitsPeak || model.value("fits").toBool(true)))

@@ -625,6 +625,18 @@ private slots:
         QCOMPARE(big["shortBy"], QVariant(1.0));
     }
 
+    void installedModelUsesMemoryFromItsOwnPool() {
+        const auto status = json(q("{'models': {"
+            "'image': {'kind': 'image', 'unit': 'inactive', 'memory_kind': 'ram', 'fits': true,"
+            "'observed': {'ram_used_gib': 1}}}}"));
+        const auto recipes = jsonArray(q("[{'id': 'image', 'memory_kind': 'vram', 'memory_gib': 6, 'ram_gib': 2}]"));
+        const Models::Memory memory{12, 10, true, {}, 16, 4};
+        QStringList order;
+        const auto row = Models::libraryFrom(status, recipes, memory, {}, &order)["image"].toMap();
+        QCOMPARE(row["needs"].toDouble(), 1.0);
+        QVERIFY(row["fits"].toBool());
+    }
+
     void makingRoomForACudaModelAccountsForBothMemoryPools() {
         const auto status = json(q("{'models': {"
             "'cuda': {'kind': 'image', 'unit': 'inactive', 'memory_kind': 'vram', 'ram_gib': 4, 'fits': false, 'fit_reason': 'Not enough memory'},"
